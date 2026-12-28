@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e8f3f1">
+<meta name="color-scheme" content="light">
+<title>冷蔵庫帖 — 期限で並ぶ食材台帳</title>
+<meta name="description" content="冷蔵庫の中身を期限順に並べ、使い切り率と位で食品ロスを減らす食材台帳。">
+<style>
+:root{
+  --surface:#e8f3f1; --surface-2:#f7fbf9; --card:#ffffff;
+  --ink:#17332f; --muted:#4d6a64; --outline:#b9d4ce;
+  --primary:#0e6b5c; --on-primary:#ffffff; --primary-container:#cdeae2;
+  --warn:#9a5b00; --warn-bg:#fdf0d3; --error:#b3261e; --error-bg:#fbe4e1;
+  --mustard:#c98a12; --tomato:#c73e2c;
+  --shadow:0 1px 2px rgba(23,51,47,.08),0 8px 24px rgba(23,51,47,.10);
+  --r-s:8px; --r-m:12px; --r-l:16px; --r-xl:28px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--surface);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  line-height:1.6;font-size:16px}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 64px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 20px;margin:12px 0 18px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(30px,6vw,44px);
+  margin:0;letter-spacing:.06em;font-weight:600}
+.lede{margin:0;color:var(--muted);max-width:34em}
+.rank{margin-left:auto;text-align:right}
+.rank .label{font-size:12px;color:var(--muted);letter-spacing:.12em}
+.rank .name{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:24px;font-weight:600}
+.rank .next{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* 冷蔵庫の棚（大胆さの1か所） */
+.fridge{background:linear-gradient(180deg,#fdfefe,#eef7f4);border:1px solid var(--outline);
+  border-radius:var(--r-xl);box-shadow:var(--shadow);padding:14px 14px 6px;margin-bottom:18px}
+.shelf{padding:8px 4px 0}
+.shelf-head{display:flex;align-items:baseline;gap:10px}
+.shelf-head h2{font-size:15px;margin:0;letter-spacing:.14em}
+.shelf-head .count{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.shelf-head button{margin-left:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 2px 12px;min-height:64px;align-content:flex-start}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 12px;
+  border-radius:999px;border:1px solid var(--outline);background:var(--card);
+  font:inherit;font-size:15px;color:var(--ink);cursor:pointer;touch-action:manipulation}
+.chip .days{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;
+  padding:1px 8px;border-radius:999px;background:var(--primary-container);color:var(--primary)}
+.chip.soon{border-color:var(--mustard)} .chip.soon .days{background:var(--warn-bg);color:var(--warn)}
+.chip.over{border-color:var(--tomato)} .chip.over .days{background:var(--error-bg);color:var(--error)}
+.chip[aria-pressed="true"]{outline:2px solid var(--primary);outline-offset:1px}
+.shelf-board{height:8px;border-radius:4px;margin:0 -6px;
+  background:linear-gradient(180deg,#cfe4de,#a9c8bf);box-shadow:0 3px 5px rgba(23,51,47,.18)}
+.empty{color:var(--muted);font-size:14px;padding:8px 4px}
+/* 統計 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--card);border:1px solid var(--outline);border-radius:var(--r-l);padding:12px 16px}
+.stat .k{font-size:12px;color:var(--muted);letter-spacing:.1em}
+.stat .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.stat .s{font-size:13px;color:var(--muted)}
+.bar{height:10px;border-radius:5px;background:var(--primary-container);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--primary);border-radius:5px;transition:width .3s ease}
+/* 一覧とフォーム */
+.panel{background:var(--card);border:1px solid var(--outline);border-radius:var(--r-l);
+  box-shadow:var(--shadow);padding:16px;margin-bottom:18px}
+.panel h2{font-size:17px;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:13px;color:var(--muted)}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;
+  border:1px solid var(--outline);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink)}
+input[type="search"]{flex:1;min-width:160px}
+button{font:inherit;min-height:44px;padding:8px 16px;border-radius:var(--r-s);
+  border:1px solid var(--outline);background:var(--surface-2);color:var(--ink);
+  cursor:pointer;touch-action:manipulation}
+button.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:700}
+button.danger{color:var(--error);border-color:#e3b3ae}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+ul.items{list-style:none;margin:12px 0 0;padding:0}
+ul.items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;
+  padding:10px 4px;border-top:1px solid #e2eeea}
+ul.items .nm{font-weight:700}
+ul.items .meta{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+ul.items .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+ul.items .acts button{min-height:44px;padding:6px 12px;font-size:14px}
+.tag{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--primary-container);color:var(--primary)}
+.tag.soon{background:var(--warn-bg);color:var(--warn)} .tag.over{background:var(--error-bg);color:var(--error)}
+.note{font-size:13px;color:var(--muted)}
+.msg{min-height:1.6em;font-size:14px;margin:8px 0 0}
+.msg.err{color:var(--error);font-weight:700}
+.hist{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.hist li{display:flex;gap:10px;padding:5px 4px;border-top:1px solid #e2eeea}
+.hist .d{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div>
+    <h1>冷蔵庫帖</h1>
+    <p class="lede">中身を期限順に並べる食材台帳。今日使うものが一目で分かり、使い切り率が位になります。</p>
+  </div>
+  <div class="rank" aria-live="polite">
+    <div class="label">位</div>
+    <div class="name" id="rankName">—</div>
+    <div class="next" id="rankNext"></div>
+  </div>
+</header>
+
+<section class="fridge" aria-label="冷蔵庫の棚">
+  <div id="shelves"></div>
+</section>
+
+<section class="stats" aria-label="記録">
+  <div class="stat"><div class="k">使い切り率</div><div class="v" id="stRate">—</div>
+    <div class="bar" aria-hidden="true"><i id="stBar" style="width:0%"></i></div>
+    <div class="s" id="stRateSub"></div></div>
+  <div class="stat"><div class="k">期限が近い（2日以内）</div><div class="v" id="stSoon">0</div>
+    <div class="s" id="stSoonSub"></div></div>
+  <div class="stat"><div class="k">今週の使い切り</div><div class="v" id="stWeek">0</div>
+    <div class="s" id="stWeekSub"></div></div>
+  <div class="stat"><div class="k">在庫</div><div class="v" id="stStock">0</div>
+    <div class="s">品目</div></div>
+</section>
+
+<section class="panel" aria-labelledby="addH">
+  <h2 id="addH">食材を入れる</h2>
+  <form id="addForm" class="row">
+    <div class="field"><label for="fName">名前</label>
+      <input id="fName" required maxlength="40" placeholder="例：牛乳" autocomplete="off"></div>
+    <div class="field"><label for="fShelf">棚</label>
+      <select id="fShelf"><option value="cold">冷蔵</option><option value="veg">野菜室</option><option value="freeze">冷凍</option></select></div>
+    <div class="field"><label for="fDays">あと何日もつ</label>
+      <input id="fDays" type="number" min="0" max="365" value="3" inputmode="numeric" style="width:7em"></div>
+    <div class="field"><label for="fQty">量・メモ（任意）</label>
+      <input id="fQty" maxlength="30" placeholder="例：半分" autocomplete="off"></div>
+    <button class="primary" type="submit">冷蔵庫へ入れる</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+</section>
+
+<section class="panel" aria-labelledby="listH">
+  <h2 id="listH">期限順の一覧</h2>
+  <div class="row">
+    <input type="search" id="q" placeholder="名前で探す" aria-label="名前で探す">
+    <button id="undoBtn" type="button" disabled>ひとつ戻す</button>
+    <button id="memoBtn" type="button">買い足しメモをコピー</button>
+  </div>
+  <p class="note">買い足しメモには、期限が近いものと、最近使い切ったものが入ります。</p>
+  <ul class="items" id="list"></ul>
+  <p class="empty" id="listEmpty" hidden>該当する食材がありません。上のフォームから入れてください。</p>
+</section>
+
+<section class="panel" aria-labelledby="histH">
+  <h2 id="histH">最近の記録</h2>
+  <ul class="hist" id="hist"></ul>
+  <p class="empty" id="histEmpty" hidden>まだ記録がありません。使い切ったら一覧の「使い切った」を押してください。</p>
+  <div class="row" style="margin-top:14px">
+    <button id="exportBtn" type="button">JSONを書き出す</button>
+    <label class="field" style="gap:0"><span class="note">JSONを読み込む</span>
+      <input id="importFile" type="file" accept="application/json,.json"></label>
+  </div>
+</section>
+
+<footer>記録はこのブラウザの localStorage に保存されます。別のブラウザへ移すときは JSON の書き出し・読み込みを使ってください。</footer>
+</div>
+
+<script>
+"use strict";
+var KEY="reizouko-cho-v1";
+var SHELVES=[{id:"cold",name:"冷蔵"},{id:"veg",name:"野菜室"},{id:"freeze",name:"冷凍"}];
+var RANKS=[[0,"冷蔵庫の見習い"],[5,"献立の工夫家"],[15,"使い切り名人"],[35,"食品ロスの番人"],[70,"冷蔵庫の主"],[120,"台所の長老"]];
+function todayStr(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function addDays(base,n){var d=new Date(base+"T00:00:00");d.setDate(d.getDate()+n);return todayStr(d);}
+function daysLeft(exp){return Math.round((new Date(exp+"T00:00:00")-new Date(todayStr()+"T00:00:00"))/86400000);}
+function isDate(s){return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(new Date(s+"T00:00:00"));}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+function clampInt(v,lo,hi){v=Math.floor(Number(v));return isFinite(v)?Math.min(hi,Math.max(lo,v)):lo;}
+
+function sanitize(raw){
+  var st={items:[],history:[],used:0,wasted:0};
+  if(!raw||typeof raw!=="object")return st;
+  var seen={};
+  if(Array.isArray(raw.items))raw.items.slice(0,300).forEach(function(it){
+    if(!it||typeof it!=="object")return;
+    var name=typeof it.name==="string"?it.name.trim().slice(0,40):"";
+    if(!name||!isDate(it.exp))return;
+    var shelf=SHELVES.some(function(s){return s.id===it.shelf;})?it.shelf:"cold";
+    var id=typeof it.id==="string"&&it.id?it.id:uid();
+    if(seen[id])return; seen[id]=1;
+    st.items.push({id:id,name:name,shelf:shelf,exp:it.exp,
+      qty:typeof it.qty==="string"?it.qty.trim().slice(0,30):""});
+  });
+  if(Array.isArray(raw.history))raw.history.slice(0,200).forEach(function(h){
+    if(!h||typeof h!=="object"||!isDate(h.date))return;
+    var name=typeof h.name==="string"?h.name.trim().slice(0,40):"";
+    if(!name||(h.kind!=="used"&&h.kind!=="wasted"))return;
+    st.history.push({date:h.date,name:name,kind:h.kind});
+  });
+  st.used=clampInt(raw.used,0,100000); st.wasted=clampInt(raw.wasted,0,100000);
+  return st;
+}
+function seed(){
+  var t=todayStr();
+  return sanitize({items:[
+    {id:uid(),name:"牛乳",shelf:"cold",exp:addDays(t,1),qty:"半分"},
+    {id:uid(),name:"卵",shelf:"cold",exp:addDays(t,6),qty:"6個"},
+    {id:uid(),name:"鶏もも肉",shelf:"cold",exp:addDays(t,0),qty:"300g"},
+    {id:uid(),name:"ほうれん草",shelf:"veg",exp:addDays(t,2),qty:"1束"},
+    {id:uid(),name:"にんじん",shelf:"veg",exp:addDays(t,9),qty:"2本"},
+    {id:uid(),name:"冷凍ごはん",shelf:"freeze",exp:addDays(t,25),qty:"3食分"}
+  ],history:[],used:0,wasted:0});
+}
+function load(){
+  try{var raw=localStorage.getItem(KEY);
+    if(raw===null)return seed();
+    return sanitize(JSON.parse(raw));
+  }catch(e){return seed();}
+}
+var state=load();
+var undoStack=[];
+var filterShelf=null;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));return true;}
+  catch(e){showMsg("保存に失敗しました。ブラウザの保存容量を確認してください。",true);return false;}
+}
+function esc(s){return s.replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function urgency(exp){var d=daysLeft(exp);return d<0?"over":(d<=2?"soon":"ok");}
+function daysLabel(exp){var d=daysLeft(exp);
+  if(d<0)return Math.abs(d)+"日すぎ"; if(d===0)return "今日まで";
+  if(d===1)return "明日まで"; return "あと"+d+"日";}
+function sorted(){return state.items.slice().sort(function(a,b){
+  return a.exp<b.exp?-1:a.exp>b.exp?1:a.name.localeCompare(b.name,"ja");});}
+function rankOf(used){var r=RANKS[0],next=null;
+  for(var i=0;i<RANKS.length;i++){if(used>=RANKS[i][0])r=RANKS[i];
+    else{next=RANKS[i];break;}}
+  return{name:r[1],next:next};}
+var msgEl=document.getElementById("msg");
+function showMsg(t,err){msgEl.textContent=t;msgEl.className="msg"+(err?" err":"");}
+
+function render(){
+  /* 棚 */
+  var html="";
+  SHELVES.forEach(function(sh){
+    var items=sorted().filter(function(it){return it.shelf===sh.id;});
+    html+='<div class="shelf"><div class="shelf-head"><h2>'+sh.name+'</h2>'+
+      '<span class="count">'+items.length+'品</span>'+
+      '<button type="button" data-filter="'+sh.id+'" aria-pressed="'+(filterShelf===sh.id)+'">'+
+      (filterShelf===sh.id?"絞り込み解除":"この棚だけ見る")+'</button></div><div class="chips">';
+    if(!items.length)html+='<span class="empty">空っぽです</span>';
+    items.forEach(function(it){
+      html+='<button type="button" class="chip '+urgency(it.exp)+'" data-jump="'+esc(it.id)+'" aria-label="'+
+        esc(it.name)+"、"+daysLabel(it.exp)+'"><span>'+esc(it.name)+'</span>'+
+        '<span class="days">'+daysLabel(it.exp)+'</span></button>';
+    });
+    html+='</div><div class="shelf-board" aria-hidden="true"></div></div>';
+  });
+  document.getElementById("shelves").innerHTML=html;
+  /* 統計 */
+  var total=state.used+state.wasted;
+  var rate=total?Math.round(state.used/total*100):null;
+  document.getElementById("stRate").textContent=rate===null?"—":rate+"%";
+  document.getElementById("stBar").style.width=(rate||0)+"%";
+  document.getElementById("stRateSub").textContent=total?
+    "使い切り "+state.used+" ／ 捨てた "+state.wasted:"使い切るか捨てると記録が始まります";
+  var soon=state.items.filter(function(it){return daysLeft(it.exp)<=2;});
+  document.getElementById("stSoon").textContent=soon.length;
+  document.getElementById("stSoonSub").textContent=soon.length?
+    soon.slice(0,3).map(function(it){return it.name;}).join("、")+(soon.length>3?" ほか":""):"急ぐものはありません";
+  var weekAgo=addDays(todayStr(),-6);
+  var weekUsed=state.history.filter(function(h){return h.kind==="used"&&h.date>=weekAgo;}).length;
+  document.getElementById("stWeek").textContent=weekUsed;
+  document.getElementById("stWeekSub").textContent="直近7日";
+  document.getElementById("stStock").textContent=state.items.length;
+  var rk=rankOf(state.used);
+  document.getElementById("rankName").textContent=rk.name;
+  document.getElementById("rankNext").textContent=rk.next?
+    "次の位「"+rk.next[1]+"」まで使い切りあと"+(rk.next[0]-state.used):"最高位です";
+  /* 一覧 */
+  var q=document.getElementById("q").value.trim();
+  var list=sorted().filter(function(it){
+    return(!filterShelf||it.shelf===filterShelf)&&(!q||it.name.indexOf(q)>=0);});
+  var lh="";
+  list.forEach(function(it){
+    var sh=SHELVES.filter(function(s){return s.id===it.shelf;})[0];
+    lh+='<li id="row-'+esc(it.id)+'"><span class="nm">'+esc(it.name)+'</span>'+
+      '<span class="tag '+urgency(it.exp)+'">'+daysLabel(it.exp)+'</span>'+
+      '<span class="meta">'+sh.name+" ・ 期限 "+it.exp+(it.qty?" ・ "+esc(it.qty):"")+'</span>'+
+      '<span class="acts">'+
+      '<button type="button" data-act="used" data-id="'+esc(it.id)+'">使い切った</button>'+
+      '<button type="button" data-act="extend" data-id="'+esc(it.id)+'">+1日</button>'+
+      '<button type="button" class="danger" data-act="wasted" data-id="'+esc(it.id)+'">捨てた</button>'+
+      '</span></li>';
+  });
+  document.getElementById("list").innerHTML=lh;
+  document.getElementById("listEmpty").hidden=list.length>0;
+  /* 履歴 */
+  var hist=state.history.slice(-12).reverse();
+  document.getElementById("hist").innerHTML=hist.map(function(h){
+    return '<li><span class="d">'+h.date+'</span><span>'+esc(h.name)+'</span>'+
+      '<span class="tag '+(h.kind==="used"?"":"over")+'">'+(h.kind==="used"?"使い切った":"捨てた")+'</span></li>';
+  }).join("");
+  document.getElementById("histEmpty").hidden=hist.length>0;
+  document.getElementById("undoBtn").disabled=!undoStack.length;
+}
+
+document.getElementById("addForm").addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var name=document.getElementById("fName").value.trim();
+  if(!name){showMsg("名前を入れてください。",true);return;}
+  var days=clampInt(document.getElementById("fDays").value,0,365);
+  state.items.push({id:uid(),name:name.slice(0,40),
+    shelf:document.getElementById("fShelf").value,
+    exp:addDays(todayStr(),days),
+    qty:document.getElementById("fQty").value.trim().slice(0,30)});
+  if(save())showMsg(name+"を入れました（"+daysLabel(addDays(todayStr(),days))+"）。");
+  document.getElementById("fName").value="";document.getElementById("fQty").value="";
+  render();
+});
+document.getElementById("shelves").addEventListener("click",function(ev){
+  var f=ev.target.closest("[data-filter]"),j=ev.target.closest("[data-jump]");
+  if(f){filterShelf=filterShelf===f.dataset.filter?null:f.dataset.filter;render();return;}
+  if(j){filterShelf=null;document.getElementById("q").value="";render();
+    var row=document.getElementById("row-"+j.dataset.jump);
+    if(row){row.scrollIntoView({block:"center"});
+      var b=row.querySelector("button");if(b)b.focus();}}
+});
+document.getElementById("list").addEventListener("click",function(ev){
+  var btn=ev.target.closest("[data-act]");if(!btn)return;
+  var it=state.items.filter(function(x){return x.id===btn.dataset.id;})[0];
+  if(!it)return;
+  undoStack.push(JSON.stringify(state));if(undoStack.length>20)undoStack.shift();
+  if(btn.dataset.act==="extend"){it.exp=addDays(it.exp,1);
+    if(save())showMsg(it.name+"の期限を1日延ばしました。");}
+  else{
+    state.items=state.items.filter(function(x){return x.id!==it.id;});
+    var kind=btn.dataset.act;
+    state[kind==="used"?"used":"wasted"]++;
+    state.history.push({date:todayStr(),name:it.name,kind:kind});
+    if(state.history.length>200)state.history=state.history.slice(-200);
+    if(save())showMsg(it.name+(kind==="used"?"を使い切りました。":"を捨てました。次は使い切りましょう。"));
+  }
+  render();
+});
+document.getElementById("undoBtn").addEventListener("click",function(){
+  var prev=undoStack.pop();if(!prev)return;
+  state=sanitize(JSON.parse(prev));
+  if(save())showMsg("ひとつ戻しました。");
+  render();
+});
+document.getElementById("q").addEventListener("input",render);
+document.getElementById("memoBtn").addEventListener("click",function(){
+  var soon=sorted().filter(function(it){return daysLeft(it.exp)<=2;})
+    .map(function(it){return it.name+"（"+daysLabel(it.exp)+"）";});
+  var recent=[];var seen={};
+  state.history.slice().reverse().forEach(function(h){
+    if(h.kind==="used"&&!seen[h.name]&&recent.length<8){seen[h.name]=1;recent.push(h.name);}});
+  var lines=["買い足しメモ（冷蔵庫帖 "+todayStr()+"）"];
+  if(soon.length)lines.push("期限が近い: "+soon.join("、"));
+  if(recent.length)lines.push("最近使い切った: "+recent.join("、"));
+  if(!soon.length&&!recent.length)lines.push("いま急ぐものはありません");
+  var text=lines.join("\n");
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){showMsg("買い足しメモをコピーしました。");},
+      function(){showMsg("コピーに失敗しました。",true);});
+  }else showMsg("このブラウザではコピーできません。",true);
+});
+document.getElementById("exportBtn").addEventListener("click",function(){
+  var blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="reizouko-cho.json";a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+  showMsg("JSONを書き出しました。");
+});
+document.getElementById("importFile").addEventListener("change",function(ev){
+  var file=ev.target.files[0];if(!file)return;
+  file.text().then(function(text){
+    var incoming;
+    try{incoming=sanitize(JSON.parse(text));}
+    catch(e){showMsg("JSONとして読めませんでした。書き出したファイルを選んでください。",true);return;}
+    undoStack.push(JSON.stringify(state));
+    var ids={};state.items.forEach(function(it){ids[it.id]=1;});
+    var added=0;
+    incoming.items.forEach(function(it){if(!ids[it.id]){state.items.push(it);added++;}});
+    state.used=Math.max(state.used,incoming.used);
+    state.wasted=Math.max(state.wasted,incoming.wasted);
+    if(save())showMsg("読み込みました（新しい食材 "+added+"品）。「ひとつ戻す」で取り消せます。");
+    render();
+  }).catch(function(){showMsg("ファイルを読めませんでした。",true);});
+  ev.target.value="";
+});
+render();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
