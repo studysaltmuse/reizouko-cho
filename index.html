@@ -40,7 +40,7 @@ h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(30px,6vw
 .shelf-head .count{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .shelf-head button{margin-left:auto}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 2px 12px;min-height:64px;align-content:flex-start}
-.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 12px;
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:6px 12px;
   border-radius:999px;border:1px solid var(--outline);background:var(--card);
   font:inherit;font-size:15px;color:var(--ink);cursor:pointer;touch-action:manipulation}
 .chip .days{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;
@@ -66,10 +66,10 @@ h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(30px,6vw
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .field{display:flex;flex-direction:column;gap:4px}
 .field label{font-size:13px;color:var(--muted)}
-input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;
+input,select{font:inherit;font-size:16px;min-height:48px;padding:8px 10px;
   border:1px solid var(--outline);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink)}
 input[type="search"]{flex:1;min-width:160px}
-button{font:inherit;min-height:44px;padding:8px 16px;border-radius:var(--r-s);
+button{font:inherit;min-height:48px;padding:8px 16px;border-radius:var(--r-s);
   border:1px solid var(--outline);background:var(--surface-2);color:var(--ink);
   cursor:pointer;touch-action:manipulation}
 button.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:700}
@@ -82,9 +82,14 @@ ul.items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;
 ul.items .nm{font-weight:700}
 ul.items .meta{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 ul.items .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
-ul.items .acts button{min-height:44px;padding:6px 12px;font-size:14px}
+ul.items .acts button{min-height:48px;padding:6px 12px;font-size:14px}
 .tag{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--primary-container);color:var(--primary)}
 .tag.soon{background:var(--warn-bg);color:var(--warn)} .tag.over{background:var(--error-bg);color:var(--error)}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.plan-grid h3{font-size:15px;margin:0 0 8px}
+.plan-list{list-style:none;margin:0;padding:0}
+.plan-list li{padding:8px 0;border-top:1px solid #e2eeea}
+.plan-list .why{color:var(--muted);font-size:13px;display:block}
 .note{font-size:13px;color:var(--muted)}
 .msg{min-height:1.6em;font-size:14px;margin:8px 0 0}
 .msg.err{color:var(--error);font-weight:700}
@@ -123,6 +128,23 @@ footer{color:var(--muted);font-size:13px;margin-top:28px}
     <div class="s" id="stWeekSub"></div></div>
   <div class="stat"><div class="k">在庫</div><div class="v" id="stStock">0</div>
     <div class="s">品目</div></div>
+</section>
+
+<section class="panel" aria-labelledby="planH">
+  <h2 id="planH">今日使うなら</h2>
+  <div class="plan-grid">
+    <div>
+      <h3>期限の近い組み合わせ</h3>
+      <ul class="plan-list" id="planList"></ul>
+      <p class="empty" id="planEmpty" hidden></p>
+    </div>
+    <div>
+      <h3>よく捨てるもの</h3>
+      <ul class="plan-list" id="wasteList"></ul>
+      <p class="empty" id="wasteEmpty" hidden>捨てた記録はまだありません。この調子です。</p>
+    </div>
+  </div>
+  <p class="note">提案は期限順の組み合わせの目安です。期限を過ぎたものは提案に入れず、状態を確認してください。</p>
 </section>
 
 <section class="panel" aria-labelledby="addH">
@@ -237,6 +259,46 @@ function rankOf(used){var r=RANKS[0],next=null;
   for(var i=0;i<RANKS.length;i++){if(used>=RANKS[i][0])r=RANKS[i];
     else{next=RANKS[i];break;}}
   return{name:r[1],next:next};}
+
+function todayPlan(items){
+  var usable=items.filter(function(it){var d=daysLeft(it.exp);return d>=0&&d<=2;})
+    .sort(function(a,b){return a.exp<b.exp?-1:a.exp>b.exp?1:a.name.localeCompare(b.name,"ja");});
+  var over=items.filter(function(it){return daysLeft(it.exp)<0;}).length;
+  if(!usable.length)return{ideas:[],over:over,next:null};
+  var names=usable.slice(0,3).map(function(it){return it.name;});
+  var joined=names.join("と");
+  var hasEgg=usable.some(function(it){return /卵|たまご/.test(it.name);});
+  var ideas=[
+    {title:joined+"の炒め物",why:"期限の近い順に"+names.length+"品を一度に使う"},
+    {title:joined+"の汁物",why:"量が少なくても、だしと合わせれば一品になる"},
+    hasEgg?{title:joined+"の卵とじ",why:"卵でまとめると、残り野菜も使い切りやすい"}
+          :{title:joined+"の和え物・付け合わせ",why:"主菜の横で少量ずつ使い切る"}
+  ];
+  return{ideas:ideas,over:over,next:usable[0]};
+}
+function wasteRanking(history){
+  var by={};
+  history.forEach(function(h){
+    if(h.kind!=="wasted")return;
+    if(!by[h.name])by[h.name]={name:h.name,count:0,last:h.date};
+    by[h.name].count++;
+    if(h.date>by[h.name].last)by[h.name].last=h.date;
+  });
+  return Object.keys(by).map(function(k){return by[k];})
+    .sort(function(a,b){return b.count-a.count||(a.last<b.last?1:-1)||a.name.localeCompare(b.name,"ja");})
+    .slice(0,5);
+}
+function mergeHistory(current,incoming){
+  var counts={},out=current.slice();
+  current.forEach(function(h){var k=h.date+"\n"+h.name+"\n"+h.kind;counts[k]=(counts[k]||0)+1;});
+  var seen={};
+  incoming.forEach(function(h){
+    var k=h.date+"\n"+h.name+"\n"+h.kind;
+    seen[k]=(seen[k]||0)+1;
+    if(seen[k]>(counts[k]||0))out.push(h);
+  });
+  return out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;}).slice(-200);
+}
 var msgEl=document.getElementById("msg");
 function showMsg(t,err){msgEl.textContent=t;msgEl.className="msg"+(err?" err":"");}
 
@@ -278,6 +340,29 @@ function render(){
   document.getElementById("rankName").textContent=rk.name;
   document.getElementById("rankNext").textContent=rk.next?
     "次の位「"+rk.next[1]+"」まで使い切りあと"+(rk.next[0]-state.used):"最高位です";
+
+  /* 今日使うなら・よく捨てるもの */
+  var plan=todayPlan(state.items);
+  document.getElementById("planList").innerHTML=plan.ideas.map(function(x){
+    return '<li><strong>'+esc(x.title)+'</strong><span class="why">'+esc(x.why)+'</span></li>';
+  }).join("");
+  var planEmpty=document.getElementById("planEmpty");
+  if(plan.ideas.length){planEmpty.hidden=true;}
+  else{
+    planEmpty.hidden=false;
+    var future=sorted().filter(function(it){return daysLeft(it.exp)>2;})[0];
+    planEmpty.textContent=plan.over?
+      "期限を過ぎたものが"+plan.over+"品あります。提案には入れていないので、状態を確認してください。":
+      (future?"2日以内に急ぐものはありません。次は"+future.name+"（"+daysLabel(future.exp)+"）です。":
+              "食材を入れると、期限の近い組み合わせを提案します。");
+  }
+  var wastes=wasteRanking(state.history);
+  document.getElementById("wasteList").innerHTML=wastes.map(function(w){
+    var advice=w.count>=2?"買いすぎ注意。次は少量にするか、買ったらすぐ冷凍を。":"次は買う量を少し減らしてみましょう。";
+    return '<li><strong>'+esc(w.name)+'</strong> <span class="tag '+(w.count>=2?"over":"soon")+'">'+w.count+'回</span>'+
+      '<span class="why">最後に捨てた日 '+w.last+'。'+advice+'</span></li>';
+  }).join("");
+  document.getElementById("wasteEmpty").hidden=wastes.length>0;
   /* 一覧 */
   var q=document.getElementById("q").value.trim();
   var list=sorted().filter(function(it){
@@ -310,7 +395,11 @@ document.getElementById("addForm").addEventListener("submit",function(ev){
   ev.preventDefault();
   var name=document.getElementById("fName").value.trim();
   if(!name){showMsg("名前を入れてください。",true);return;}
-  var days=clampInt(document.getElementById("fDays").value,0,365);
+  var daysRaw=document.getElementById("fDays").value.trim();
+  var daysNum=Number(daysRaw);
+  if(!daysRaw||!isFinite(daysNum)||daysNum<0||daysNum>365){
+    showMsg("「あと何日もつ」は0から365の数で入れてください。",true);return;}
+  var days=Math.floor(daysNum);
   state.items.push({id:uid(),name:name.slice(0,40),
     shelf:document.getElementById("fShelf").value,
     exp:addDays(todayStr(),days),
@@ -384,6 +473,7 @@ document.getElementById("importFile").addEventListener("change",function(ev){
     var ids={};state.items.forEach(function(it){ids[it.id]=1;});
     var added=0;
     incoming.items.forEach(function(it){if(!ids[it.id]){state.items.push(it);added++;}});
+    state.history=mergeHistory(state.history,incoming.history);
     state.used=Math.max(state.used,incoming.used);
     state.wasted=Math.max(state.wasted,incoming.wasted);
     if(save())showMsg("読み込みました（新しい食材 "+added+"品）。「ひとつ戻す」で取り消せます。");
